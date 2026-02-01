@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPX Moto Viewer - Visualizza i tuoi Percorsi</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --color-bg-primary: #fcfcf9;
+            --color-bg-secondary: #fffffe;
+            --color-text-primary: #134252;
+            --color-text-secondary: #626c71;
+            --color-primary: #21808d;
+            --color-primary-hover: #1d7480;
+            --color-border: rgba(94, 82, 64, 0.2);
+            --color-success: #21808d;
+            --color-error: #c0152f;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --color-bg-primary: #1f2121;
+                --color-bg-secondary: #262828;
+                --color-text-primary: #f5f5f5;
+                --color-text-secondary: #a7a9a9;
+                --color-primary: #32b8c6;
+                --color-primary-hover: #2da6b2;
+                --color-border: rgba(119, 124, 124, 0.3);
+            }
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--color-bg-primary);
+            color: var(--color-text-primary);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: var(--color-primary);
+        }
+
+        .upload-section {
+            background: var(--color-bg-secondary);
+            border: 2px dashed var(--color-border);
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+        }
+
+        .upload-section.dragover {
+            border-color: var(--color-primary);
+            background: rgba(33, 128, 141, 0.05);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 15px;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 12px 24px;
+            background: var(--color-primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.3s ease;
+        }
+
+        .btn:hover {
+            background: var(--color-primary-hover);
+        }
+
+        .btn-secondary {
+            background: var(--color-bg-secondary);
+            color: var(--color-text-primary);
+            border: 1px solid var(--color-border);
+            margin-left: 10px;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(33, 128, 141, 0.1);
+        }
+
+        .info-panel {
+            background: var(--color-bg-secondary);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .info-panel.active {
+            display: block;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .info-item {
+            background: var(--color-bg-primary);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--color-border);
+        }
+
+        .info-label {
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--color-primary);
+        }
+
+        #map {
+            height: 600px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+
+        .map-overlay-controls {
+            position: relative;
+            top: 0;
+            right: 0;
+            z-index: 1000;
+            background: var(--color-bg-secondary);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--color-border);
+            margin-bottom: 20px;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .map-overlay-controls {
+                background: rgba(38, 40, 40, 0.95);
+            }
+        }
+
+        .overlay-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: var(--color-text-primary);
+        }
+
+        .overlay-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .overlay-btn {
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+
+        .overlay-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .btn-play {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-play:hover {
+            background: #218838;
+        }
+
+        .btn-pause {
+            background: #ffc107;
+            color: #134252;
+        }
+
+        .btn-pause:hover {
+            background: #e0a800;
+        }
+
+        .btn-stop {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-stop:hover {
+            background: #c82333;
+        }
+
+        .btn-rec {
+            background: #c0152f;
+            color: white;
+        }
+
+        .btn-rec:hover {
+            background: #a01226;
+        }
+
+        .btn-rec.recording {
+            animation: pulse-rec 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse-rec {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .overlay-speed {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--color-border);
+        }
+
+        .overlay-speed label {
+            font-size: 0.8rem;
+            color: var(--color-text-secondary);
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .overlay-speed select {
+            width: 100%;
+            padding: 6px;
+            border-radius: 4px;
+            border: 1px solid var(--color-border);
+            background: var(--color-bg-primary);
+            color: var(--color-text-primary);
+            font-size: 0.8rem;
+        }
+
+        .overlay-progress {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--color-border);
+        }
+
+        .overlay-progress-bar {
+            width: 100%;
+            height: 6px;
+            background: var(--color-bg-primary);
+            border-radius: 3px;
+            overflow: hidden;
+            cursor: pointer;
+            margin-bottom: 5px;
+        }
+
+        .overlay-progress-fill {
+            height: 100%;
+            background: var(--color-primary);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        .overlay-progress-text {
+            font-size: 0.75rem;
+            color: var(--color-text-secondary);
+            text-align: center;
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .message.success {
+            background: rgba(33, 128, 141, 0.1);
+            border: 1px solid var(--color-success);
+            color: var(--color-success);
+        }
+
+        .message.error {
+            background: rgba(192, 21, 47, 0.1);
+            border: 1px solid var(--color-error);
+            color: var(--color-error);
+        }
+
+        .message.active {
+            display: block;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .upload-section {
+                padding: 30px 20px;
+            }
+
+            #map {
+                height: 400px;
+            }
+
+            .info-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            .btn-secondary {
+                margin-left: 0;
+            }
+        }
+
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+        }
+
+        .editable-marker-popup {
+            min-width: 200px;
+        }
+
+        .editable-marker-popup input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid var(--color-border);
+            border-radius: 4px;
+            background: var(--color-bg-primary);
+            color: var(--color-text-primary);
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+        }
+
+        .editable-marker-popup button {
+            padding: 6px 12px;
+            background: var(--color-primary);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        .editable-marker-popup button:hover {
+            background: var(--color-primary-hover);
+        }
+
+        .red-marker {
+            background-color: #c0152f;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .animation-controls {
+            background: var(--color-bg-secondary);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            display: none;
+            border: 1px solid var(--color-border);
+        }
+
+        .animation-controls.active {
+            display: block;
+        }
+
+        .play-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .play-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: var(--color-primary);
+            color: white;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .play-btn:hover {
+            background: var(--color-primary-hover);
+            transform: scale(1.1);
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .speed-control label {
+            font-size: 0.9rem;
+            color: var(--color-text-secondary);
+        }
+
+        .speed-control select {
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--color-border);
+            background: var(--color-bg-primary);
+            color: var(--color-text-primary);
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: var(--color-bg-primary);
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+            cursor: pointer;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--color-primary);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        .recording-indicator {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 15px;
+            background: rgba(192, 21, 47, 0.1);
+            border: 1px solid var(--color-error);
+            border-radius: 8px;
+            color: var(--color-error);
+            font-weight: 500;
+        }
+
+        .recording-indicator.active {
+            display: flex;
+        }
+
+        .recording-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--color-error);
+            border-radius: 50%;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .video-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 15px;
+        }
+
+        @media (max-width: 768px) {
+            .play-controls {
+                flex-direction: column;
+            }
+
+            .video-controls {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div style="display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 15px; flex-wrap: wrap;">
+                <img src="https://agi-prod-file-upload-public-main-use1.s3.amazonaws.com/0591789d-f49a-4355-a81e-60faeb200c5a" alt="Bikersommelier Routes" style="max-width: 400px; height: auto;">
+            </div>
+            <p style="color: var(--color-text-secondary);">Carica i tuoi file GPX e visualizza i percorsi in moto sulla mappa</p>
+            
+            <div style="margin-top: 20px; padding: 15px; background: var(--color-bg-secondary); border-radius: 8px; border: 1px solid var(--color-border);">
+                <h3 style="margin-bottom: 10px; font-size: 1rem;">📥 File GPX di Esempio per Test</h3>
+                <p style="color: var(--color-text-secondary); font-size: 0.9rem; margin-bottom: 10px;">Scarica questi file GPX di esempio per testare l'app:</p>
+                <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                    <a href="https://www.wikiloc.com/motorcycle-trails/franciacorta-tour-vigneti-e-cantine-lombardia-123456" target="_blank" rel="noopener noreferrer" class="btn" style="text-decoration: none; font-size: 0.9rem;">
+                        🍷 Wikiloc - Percorsi Moto
+                    </a>
+                    <a href="https://www.gpx.studio/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="text-decoration: none; font-size: 0.9rem;">
+                        ✏️ GPX Studio - Crea Tracce
+                    </a>
+                </div>
+            </div>
+        </header>
+
+        <div class="message" id="message"></div>
+
+        <div class="upload-section" id="uploadSection">
+            <div class="upload-icon">📁</div>
+            <h3>Carica il tuo file GPX</h3>
+            <p style="color: var(--color-text-secondary); margin: 15px 0;">
+                Trascina il file qui o clicca per selezionarlo
+            </p>
+            <input type="file" id="fileInput" class="file-input" accept=".gpx">
+            <label for="fileInput" class="btn">Scegli File GPX</label>
+        </div>
+
+        <div class="animation-controls" id="animationControls">
+            <h3 style="margin-bottom: 15px;">🎬 Animazione Percorso</h3>
+            
+            <div class="play-controls">
+                <button class="play-btn" id="playBtn" onclick="toggleAnimation()">▶️</button>
+                
+                <div class="speed-control">
+                    <label>Velocità:</label>
+                    <select id="speedControl" onchange="updateSpeed()">
+                        <option value="0.5">0.5x</option>
+                        <option value="1" selected>1x</option>
+                        <option value="2">2x</option>
+                        <option value="3">3x</option>
+                        <option value="5">5x</option>
+                        <option value="8">8x</option>
+                        <option value="10">10x</option>
+                        <option value="15">15x</option>
+                        <option value="20">20x</option>
+                    </select>
+                </div>
+
+                <div class="recording-indicator" id="recordingIndicator">
+                    <div class="recording-dot"></div>
+                    <span>Registrazione in corso...</span>
+                </div>
+            </div>
+
+            <div class="progress-bar" onclick="seekAnimation(event)">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+
+            <p style="text-align: center; color: var(--color-text-secondary); font-size: 0.9rem; margin: 10px 0;">
+                <span id="currentProgress">0</span> / <span id="totalProgress">0</span> punti
+            </p>
+
+        </div>
+
+        <div class="info-panel" id="infoPanel">
+            <h3>📊 Informazioni Percorso</h3>
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">Nome Tracciato</div>
+                    <div class="info-value" id="trackName" style="font-size: 1.2rem;">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Distanza Totale</div>
+                    <div class="info-value" id="totalDistance">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Elevazione Totale</div>
+                    <div class="info-value" id="elevation">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Punti Traccia</div>
+                    <div class="info-value" id="totalPoints">-</div>
+                </div>
+            </div>
+            <div class="controls">
+                <button class="btn" onclick="fitMapToBounds()">Centra Mappa</button>
+                <button class="btn btn-secondary" onclick="clearMap()">Carica Nuovo File</button>
+            </div>
+        </div>
+
+        <div class="map-overlay-controls" id="mapOverlayControls" style="display: none;">
+                <div class="overlay-title">🎬 Controlli</div>
+                
+                <div class="overlay-buttons">
+                    <button class="overlay-btn btn-play" onclick="playAnimation()">
+                        ▶️ Play
+                    </button>
+                    <button class="overlay-btn btn-pause" onclick="pauseAnimation()">
+                        ⏸️ Pausa
+                    </button>
+                    <button class="overlay-btn btn-stop" onclick="stopAnimation()">
+                        ⏹️ Stop
+                    </button>
+                    <button class="overlay-btn btn-rec" id="recBtn" onclick="toggleRecording()">
+                        🎥 Rec
+                    </button>
+                </div>
+
+                <div class="overlay-speed">
+                    <label>Velocità:</label>
+                    <select id="overlaySpeedControl" onchange="updateOverlaySpeed()">
+                        <option value="0.5">0.5x</option>
+                        <option value="1" selected>1x</option>
+                        <option value="2">2x</option>
+                        <option value="3">3x</option>
+                        <option value="5">5x</option>
+                        <option value="8">8x</option>
+                        <option value="10">10x</option>
+                        <option value="15">15x</option>
+                        <option value="20">20x</option>
+                    </select>
+                </div>
+
+                <div class="overlay-progress">
+                    <div class="overlay-progress-bar" onclick="seekAnimation(event)">
+                        <div class="overlay-progress-fill" id="overlayProgressFill"></div>
+                    </div>
+                    <div class="overlay-progress-text">
+                        <span id="overlayCurrentProgress">0</span> / <span id="overlayTotalProgress">0</span> punti
+                    </div>
+                </div>
+        </div>
+
+        <div id="map"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map;
+        let currentLayer = null;
+        let currentBounds = null;
+        let animationMarker = null;
+        let animationInterval = null;
+        let currentPointIndex = 0;
+        let isAnimating = false;
+        let animationSpeed = 1;
+        let routeCoordinates = [];
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let animatedPolyline = null;
+        let startMarker = null;
+        let endMarker = null;
+        let startPointName = 'Partenza';
+        let endPointName = 'Arrivo';
+        let isRecording = false;
+        let canvasStream = null;
+
+        // Inizializza la mappa
+        function initMap() {
+            const mapContainer = document.getElementById('map');
+            map = L.map('map').setView([45.4642, 9.1900], 6);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        // Icona moto personalizzata - sfondo trasparente
+        const motoIcon = L.divIcon({
+            html: `<img src="https://agi-prod-file-upload-public-main-use1.s3.amazonaws.com/e8840225-10d1-4a61-9b06-173184cd643a" style="
+                width: 40px;
+                height: 40px;
+                filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+            ">`,
+            className: '',
+            iconSize: [40, 40],
+            iconAnchor: [20, 20],
+            popupAnchor: [0, -20]
+        });
+
+        // Icona pallino rosso
+        const redDotIcon = L.divIcon({
+            html: '<div class="red-marker"></div>',
+            className: '',
+            iconSize: [16, 16],
+            iconAnchor: [8, 8]
+        });
+
+        // Variabili per etichette persistenti
+        let startLabel = null;
+        let endLabel = null;
+
+        // Funzione per creare popup editabile
+        function createEditablePopup(markerType) {
+            const isStart = markerType === 'start';
+            const currentName = isStart ? startPointName : endPointName;
+            
+            const popupContent = `
+                <div class="editable-marker-popup">
+                    <strong>${isStart ? '🏁 Punto di Partenza' : '🏁 Punto di Arrivo'}</strong>
+                    <br><br>
+                    <input type="text" id="${markerType}NameInput" value="${currentName}" placeholder="Nome punto...">
+                    <button onclick="savePointName('${markerType}')">Salva</button>
+                </div>
+            `;
+            
+            return popupContent;
+        }
+
+        // Salva nome punto
+        function savePointName(markerType) {
+            const input = document.getElementById(markerType + 'NameInput');
+            if (!input) return;
+            
+            const newName = input.value.trim() || (markerType === 'start' ? 'Partenza' : 'Arrivo');
+            
+            if (markerType === 'start') {
+                startPointName = newName;
+                if (startMarker) {
+                    startMarker.closePopup();
+                    startMarker.bindPopup(createEditablePopup('start'));
+                }
+                // Aggiorna etichetta persistente
+                updatePointLabel('start');
+            } else {
+                endPointName = newName;
+                if (endMarker) {
+                    endMarker.closePopup();
+                    endMarker.bindPopup(createEditablePopup('end'));
+                }
+                // Aggiorna etichetta persistente
+                updatePointLabel('end');
+            }
+            
+            showMessage('Nome aggiornato: ' + newName, 'success');
+        }
+
+        // Aggiorna etichetta persistente del punto
+        function updatePointLabel(markerType) {
+            const isStart = markerType === 'start';
+            const marker = isStart ? startMarker : endMarker;
+            const name = isStart ? startPointName : endPointName;
+            
+            if (!marker) return;
+            
+            const position = marker.getLatLng();
+            
+            // Rimuovi vecchia etichetta
+            if (isStart && startLabel) {
+                map.removeLayer(startLabel);
+            } else if (!isStart && endLabel) {
+                map.removeLayer(endLabel);
+            }
+            
+            // Crea nuova etichetta permanente (solo testo senza sfondo)
+            const labelIcon = L.divIcon({
+                html: `<div style="
+                    font-weight: bold;
+                    font-size: 14px;
+                    white-space: nowrap;
+                    color: #c0152f;
+                    text-shadow: 1px 1px 2px white, -1px -1px 2px white, 1px -1px 2px white, -1px 1px 2px white;
+                    pointer-events: none;
+                ">${name}</div>`,
+                className: '',
+                iconSize: null,
+                iconAnchor: [-10, 20]
+            });
+            
+            const label = L.marker(position, { icon: labelIcon, interactive: false }).addTo(map);
+            
+            if (isStart) {
+                startLabel = label;
+            } else {
+                endLabel = label;
+            }
+        }
+
+        // Parser GPX semplificato
+        function parseGPX(gpxText) {
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(gpxText, "text/xml");
+            
+            // Estrai nome del tracciato
+            const nameElement = xmlDoc.querySelector('trk > name');
+            const trackName = nameElement ? nameElement.textContent : 'Percorso senza nome';
+            
+            // Estrai tutti i trackpoints
+            const trkpts = xmlDoc.querySelectorAll('trkpt');
+            const coordinates = [];
+            let totalElevationGain = 0;
+            let lastElevation = null;
+            
+            trkpts.forEach(trkpt => {
+                const lat = parseFloat(trkpt.getAttribute('lat'));
+                const lon = parseFloat(trkpt.getAttribute('lon'));
+                const eleElement = trkpt.querySelector('ele');
+                const elevation = eleElement ? parseFloat(eleElement.textContent) : null;
+                
+                coordinates.push([lat, lon]);
+                
+                // Calcola guadagno elevazione
+                if (elevation !== null) {
+                    if (lastElevation !== null && elevation > lastElevation) {
+                        totalElevationGain += (elevation - lastElevation);
+                    }
+                    lastElevation = elevation;
+                }
+            });
+            
+            return {
+                name: trackName,
+                coordinates: coordinates,
+                elevationGain: totalElevationGain,
+                pointsCount: coordinates.length
+            };
+        }
+
+        // Calcola distanza tra due punti (formula Haversine)
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Raggio Terra in km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Calcola distanza totale del percorso
+        function calculateTotalDistance(coordinates) {
+            let total = 0;
+            for (let i = 0; i < coordinates.length - 1; i++) {
+                total += calculateDistance(
+                    coordinates[i][0], coordinates[i][1],
+                    coordinates[i+1][0], coordinates[i+1][1]
+                );
+            }
+            return total;
+        }
+
+        // Visualizza il percorso sulla mappa
+        function displayRoute(gpxData) {
+            // Rimuovi layer precedente se esiste
+            if (currentLayer) {
+                map.removeLayer(currentLayer);
+            }
+
+            // Crea polyline per il percorso
+            const polyline = L.polyline(gpxData.coordinates, {
+                color: '#21808d',
+                weight: 4,
+                opacity: 0.8
+            }).addTo(map);
+
+            // Aggiungi marker pallini rossi agli estremi
+            if (gpxData.coordinates.length > 0) {
+                const startPoint = gpxData.coordinates[0];
+                startMarker = L.marker(startPoint, { icon: redDotIcon })
+                    .addTo(map)
+                    .bindPopup(createEditablePopup('start'));
+                
+                // Marker alla fine
+                const endPoint = gpxData.coordinates[gpxData.coordinates.length - 1];
+                endMarker = L.marker(endPoint, { icon: redDotIcon })
+                    .addTo(map)
+                    .bindPopup(createEditablePopup('end'));
+                
+                // Crea etichette persistenti
+                updatePointLabel('start');
+                updatePointLabel('end');
+            }
+
+            currentLayer = polyline;
+            currentBounds = polyline.getBounds();
+            
+            // Zoom automatico sul percorso
+            map.fitBounds(currentBounds, { padding: [50, 50] });
+
+            // Calcola e mostra statistiche
+            const distance = calculateTotalDistance(gpxData.coordinates);
+            
+            document.getElementById('trackName').textContent = gpxData.name;
+            document.getElementById('totalDistance').textContent = distance.toFixed(2) + ' km';
+            document.getElementById('elevation').textContent = gpxData.elevationGain.toFixed(0) + ' m';
+            document.getElementById('totalPoints').textContent = gpxData.pointsCount;
+            
+            // Mostra pannello info
+            document.getElementById('infoPanel').classList.add('active');
+            
+            // Salva coordinate per l'animazione
+            routeCoordinates = gpxData.coordinates;
+            
+            // Aggiorna totalProgress nei controlli animazione
+            document.getElementById('totalProgress').textContent = routeCoordinates.length;
+            
+            // Aggiorna totalProgress nei controlli overlay
+            document.getElementById('overlayTotalProgress').textContent = routeCoordinates.length;
+            
+            // Reset animazione
+            resetAnimation();
+        }
+
+        // Aggiorna velocità animazione
+        function updateSpeed() {
+            animationSpeed = parseFloat(document.getElementById('speedControl').value);
+        }
+
+        // Aggiorna velocità da controlli overlay
+        function updateOverlaySpeed() {
+            animationSpeed = parseFloat(document.getElementById('overlaySpeedControl').value);
+        }
+
+        // Stop animazione
+        function stopAnimation() {
+            pauseAnimation();
+            resetAnimation();
+        }
+
+        // Avvia animazione
+        function playAnimation() {
+            if (routeCoordinates.length === 0) return;
+            
+            isAnimating = true;
+            
+            // Crea marker moto animato se non esiste
+            if (!animationMarker) {
+                const startPoint = routeCoordinates[currentPointIndex];
+                animationMarker = L.marker(startPoint, { icon: motoIcon }).addTo(map);
+            }
+
+            // Crea polyline animata se non esiste
+            if (!animatedPolyline) {
+                animatedPolyline = L.polyline([], {
+                    color: '#c0152f',
+                    weight: 5,
+                    opacity: 0.9
+                }).addTo(map);
+            }
+            
+            // Avvia intervallo animazione
+            const baseInterval = 50; // ms
+            const interval = baseInterval / animationSpeed;
+            
+            animationInterval = setInterval(() => {
+                if (currentPointIndex < routeCoordinates.length - 1) {
+                    currentPointIndex++;
+                    const currentPoint = routeCoordinates[currentPointIndex];
+                    
+                    // Aggiorna posizione marker
+                    animationMarker.setLatLng(currentPoint);
+                    
+                    // Aggiorna polyline animata
+                    const animatedPath = routeCoordinates.slice(0, currentPointIndex + 1);
+                    animatedPolyline.setLatLngs(animatedPath);
+                    
+                    // Centra mappa sul marker
+                    map.panTo(currentPoint, { animate: true, duration: 0.25 });
+                    
+                    // Aggiorna progress bar
+                    updateProgress();
+                } else {
+                    // Animazione completata
+                    pauseAnimation();
+                    currentPointIndex = routeCoordinates.length - 1;
+                }
+            }, interval);
+        }
+
+        // Pausa animazione
+        function pauseAnimation() {
+            if (!isAnimating) return;
+            
+            isAnimating = false;
+            
+            if (animationInterval) {
+                clearInterval(animationInterval);
+                animationInterval = null;
+            }
+        }
+
+        // Reset animazione
+        function resetAnimation() {
+            pauseAnimation();
+            currentPointIndex = 0;
+            
+            if (animationMarker) {
+                map.removeLayer(animationMarker);
+                animationMarker = null;
+            }
+
+            if (animatedPolyline) {
+                map.removeLayer(animatedPolyline);
+                animatedPolyline = null;
+            }
+            
+            updateProgress();
+        }
+
+        // Aggiorna progress bar
+        function updateProgress() {
+            const progress = (currentPointIndex / (routeCoordinates.length - 1)) * 100;
+            
+            // Aggiorna progressFill nei controlli animazione
+            const progressFill = document.getElementById('progressFill');
+            if (progressFill) {
+                progressFill.style.width = progress + '%';
+            }
+            
+            // Aggiorna progressFill nei controlli overlay
+            const overlayProgressFill = document.getElementById('overlayProgressFill');
+            if (overlayProgressFill) {
+                overlayProgressFill.style.width = progress + '%';
+            }
+            
+            // Aggiorna currentProgress nei controlli animazione
+            const currentProgress = document.getElementById('currentProgress');
+            if (currentProgress) {
+                currentProgress.textContent = currentPointIndex;
+            }
+            
+            // Aggiorna currentProgress nei controlli overlay
+            const overlayCurrentProgress = document.getElementById('overlayCurrentProgress');
+            if (overlayCurrentProgress) {
+                overlayCurrentProgress.textContent = currentPointIndex;
+            }
+        }
+
+        // Toggle animazione
+        function toggleAnimation() {
+            if (isAnimating) {
+                pauseAnimation();
+            } else {
+                playAnimation();
+            }
+        }
+
+        // Toggle registrazione
+        async function toggleRecording() {
+            const recBtn = document.getElementById('recBtn');
+            
+            if (isRecording) {
+                stopRecording();
+            } else {
+                await startRecording();
+            }
+        }
+
+        // Avvia registrazione con cattura schermo
+        async function startRecording() {
+            try {
+                // Verifica se il browser supporta la registrazione
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+                    showMessage('Il tuo browser non supporta la registrazione schermo. Usa Chrome, Edge o Firefox.', 'error');
+                    return;
+                }
+
+                if (routeCoordinates.length === 0) {
+                    showMessage('Carica prima un file GPX per avviare la registrazione!', 'error');
+                    return;
+                }
+
+                const recBtn = document.getElementById('recBtn');
+                recBtn.classList.add('recording');
+                recBtn.innerHTML = '⏹️ Stop';
+                isRecording = true;
+                
+                showMessage('Seleziona la scheda del browser da registrare nella finestra che si aprirà...', 'success');
+                
+                // Reset animazione
+                resetAnimation();
+                
+                // Richiedi cattura schermo
+                const stream = await navigator.mediaDevices.getDisplayMedia({
+                    video: {
+                        displaySurface: 'browser',
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                });
+                
+                recordedChunks = [];
+                
+                // Configura MediaRecorder
+                let mimeType = 'video/webm;codecs=vp9';
+                if (!MediaRecorder.isTypeSupported(mimeType)) {
+                    mimeType = 'video/webm';
+                }
+                
+                mediaRecorder = new MediaRecorder(stream, {
+                    mimeType: mimeType,
+                    videoBitsPerSecond: 5000000
+                });
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data && event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                };
+                
+                mediaRecorder.onstop = () => {
+                    stream.getTracks().forEach(track => track.stop());
+                    
+                    // Download automatico
+                    if (recordedChunks.length > 0) {
+                        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'bikersommelier-route-' + Date.now() + '.webm';
+                        document.body.appendChild(a);
+                        a.click();
+                        setTimeout(() => {
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                        }, 100);
+                        
+                        recordedChunks = [];
+                        showMessage('Video salvato con successo!', 'success');
+                    }
+                };
+                
+                // Gestisci chiusura finestra condivisione
+                stream.getVideoTracks()[0].onended = () => {
+                    if (isRecording) {
+                        stopRecording();
+                    }
+                };
+                
+                mediaRecorder.start(100);
+                
+                // Avvia animazione automaticamente
+                setTimeout(() => {
+                    playAnimation();
+                }, 500);
+                
+                showMessage('Registrazione avviata! Seleziona la finestra del browser da registrare.', 'success');
+                
+            } catch (error) {
+                console.error('Errore registrazione:', error);
+                
+                let errorMessage = 'Errore nell\'avvio della registrazione.';
+                
+                if (error.name === 'NotAllowedError') {
+                    errorMessage = 'Permesso negato. Clicca REC e seleziona la scheda del browser da registrare.';
+                } else if (error.name === 'NotSupportedError') {
+                    errorMessage = 'Il tuo browser non supporta questa funzione. Usa Chrome, Edge o Firefox.';
+                } else if (error.name === 'NotFoundError') {
+                    errorMessage = 'Nessuna sorgente video trovata.';
+                } else {
+                    errorMessage = 'Errore: ' + error.message;
+                }
+                
+                showMessage(errorMessage, 'error');
+                isRecording = false;
+                const recBtn = document.getElementById('recBtn');
+                if (recBtn) {
+                    recBtn.classList.remove('recording');
+                    recBtn.innerHTML = '🎥 Rec';
+                }
+            }
+        }
+
+        // Ferma registrazione
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                pauseAnimation();
+            }
+            
+            isRecording = false;
+            const recBtn = document.getElementById('recBtn');
+            if (recBtn) {
+                recBtn.classList.remove('recording');
+                recBtn.innerHTML = '🎥 Rec';
+            }
+        }
+
+        // Seek nella timeline
+        function seekAnimation(event) {
+            if (routeCoordinates.length === 0) return;
+            
+            const progressBar = event.currentTarget;
+            const rect = progressBar.getBoundingClientRect();
+            const clickX = event.clientX - rect.left;
+            const percentage = clickX / rect.width;
+            
+            currentPointIndex = Math.floor(percentage * (routeCoordinates.length - 1));
+            
+            // Aggiorna marker e polyline
+            if (animationMarker) {
+                animationMarker.setLatLng(routeCoordinates[currentPointIndex]);
+            }
+            
+            if (animatedPolyline) {
+                const animatedPath = routeCoordinates.slice(0, currentPointIndex + 1);
+                animatedPolyline.setLatLngs(animatedPath);
+            }
+            
+            map.panTo(routeCoordinates[currentPointIndex]);
+            updateProgress();
+        }
+
+        // Mostra messaggio
+        function showMessage(text, type) {
+            const messageEl = document.getElementById('message');
+            messageEl.textContent = text;
+            messageEl.className = 'message ' + type + ' active';
+            
+            setTimeout(() => {
+                messageEl.classList.remove('active');
+            }, 5000);
+        }
+
+        // Gestione caricamento file
+        function handleFile(file) {
+            if (!file) return;
+            
+            if (!file.name.toLowerCase().endsWith('.gpx')) {
+                showMessage('Per favore seleziona un file GPX valido', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const gpxData = parseGPX(e.target.result);
+                    
+                    if (gpxData.coordinates.length === 0) {
+                        showMessage('Nessun punto traccia trovato nel file GPX', 'error');
+                        return;
+                    }
+                    
+                    displayRoute(gpxData);
+                    showMessage('File GPX caricato con successo! ' + gpxData.pointsCount + ' punti trovati.', 'success');
+                    
+                } catch (error) {
+                    console.error('Errore parsing GPX:', error);
+                    showMessage('Errore nel caricamento del file GPX. Assicurati che sia un file valido.', 'error');
+                }
+            };
+            
+            reader.onerror = function() {
+                showMessage('Errore nella lettura del file', 'error');
+            };
+            
+            reader.readAsText(file);
+        }
+
+        // Centra mappa sui confini del percorso
+        function fitMapToBounds() {
+            if (currentBounds) {
+                map.fitBounds(currentBounds, { padding: [50, 50] });
+            }
+        }
+
+        // Pulisci mappa e ricarica
+        function clearMap() {
+            if (currentLayer) {
+                map.removeLayer(currentLayer);
+                currentLayer = null;
+            }
+            
+            // Rimuovi marker start/end
+            if (startMarker) {
+                map.removeLayer(startMarker);
+                startMarker = null;
+            }
+            if (endMarker) {
+                map.removeLayer(endMarker);
+                endMarker = null;
+            }
+            
+            // Rimuovi etichette
+            if (startLabel) {
+                map.removeLayer(startLabel);
+                startLabel = null;
+            }
+            if (endLabel) {
+                map.removeLayer(endLabel);
+                endLabel = null;
+            }
+            
+            // Rimuovi tutti gli altri marker
+            map.eachLayer(layer => {
+                if (layer instanceof L.Marker) {
+                    map.removeLayer(layer);
+                }
+            });
+            
+            // Reset nomi
+            startPointName = 'Partenza';
+            endPointName = 'Arrivo';
+            
+            document.getElementById('infoPanel').classList.remove('active');
+            document.getElementById('fileInput').value = '';
+            map.setView([45.4642, 9.1900], 6);
+            
+            // Reset animazione
+            resetAnimation();
+            routeCoordinates = [];
+        }
+
+        // Event listeners
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            handleFile(e.target.files[0]);
+        });
+
+        // Drag and drop
+        const uploadSection = document.getElementById('uploadSection');
+        
+        uploadSection.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadSection.classList.add('dragover');
+        });
+
+        uploadSection.addEventListener('dragleave', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadSection.classList.remove('dragover');
+        });
+
+        uploadSection.addEventListener('drop', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadSection.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // Previeni comportamento default del drag su tutta la pagina
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            document.body.addEventListener(eventName, function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }, false);
+        });
+
+        // Inizializza mappa al caricamento
+        window.addEventListener('load', initMap);
+    </script>
+</body>
+</html>
